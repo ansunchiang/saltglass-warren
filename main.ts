@@ -52,6 +52,13 @@ function preflight(repoRoot: string): void {
   let authoredSourceBytes = 0;
   const sourceExt = /\.(html|js|mjs|css|json|glsl|vert|frag|wgsl)$/i;
   const vendorOrMin = /(^|\/)vendor\/|\.min\.(js|mjs|css)$/i;
+  const bannedPolicy: [RegExp, string][] = [
+    [/https?:\/\//i, 'http(s) URL in game source'],
+    [/\beval\s*\(/, 'eval() call'],
+    [/new\s+Function\s*\(/, 'new Function() call'],
+    [/document\.cookie/, 'document.cookie access'],
+    [/serviceWorker/, 'serviceWorker reference'],
+  ];
   const walkStack = [gameDir];
   while (walkStack.length > 0) {
     const current = walkStack.pop()!;
@@ -68,6 +75,10 @@ function preflight(repoRoot: string): void {
         walkedFiles++;
         if (sourceExt.test(relGame) && !vendorOrMin.test(relGame)) {
           authoredSourceBytes += st.size;
+          const body = readFileSync(fullPath, 'utf8');
+          for (const [pattern, label] of bannedPolicy) {
+            if (pattern.test(body)) issues.push(`${label} in game/${relGame}`);
+          }
         }
       }
     }

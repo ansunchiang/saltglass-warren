@@ -2,43 +2,22 @@
 window.SW = window.SW || {};
 
 function checkRuneTeleport(state) {
-  const { maze, player } = state;
-  const idx = player.y * maze.width + player.x;
-  const rune = maze.runeByIdx[idx];
-  if (!rune) return false;
-  if (player.lastRuneIdx === idx) return false;
-
-  const destX = rune.targetX;
-  const destY = rune.targetY;
-  const destIdx = destY * maze.width + destX;
-
+  const { maze, player } = state, idx = player.y * maze.width + player.x, r = maze.runeByIdx[idx];
+  if (!r || player.lastRuneIdx === idx) return false;
+  const dx = r.targetX, dy = r.targetY;
   window.SW.STATE.spawnParticles(state, player.x + 0.5, player.y + 0.5, '#b882ff', 18, 2.8);
-  player.x = destX;
-  player.y = destY;
-  player.renderX = destX;
-  player.renderY = destY;
-  player.moving = false;
-  player.autoPath = [];
-  player.lastRuneIdx = destIdx;
-  player.warpFlash = 1.0;
-
-  // Insert a break marker before pushing destination so trail draws cleanly
-  state.trail.push({ x: destX, y: destY, breakBefore: true });
-
-  const radius = window.SW.FOG.getLanternVisionRadius(player.oil);
-  window.SW.FOG.revealAroundCell(maze, state.fog, destX, destY, radius, state.sliding.leverState);
-  window.SW.STATE.spawnParticles(state, destX + 0.5, destY + 0.5, '#e8d4ff', 20, 3.0);
-  window.SW.STATE.showToast(state, `Echo Rune ${rune.label} resonated!`, '#c69bff');
+  player.x = dx; player.y = dy; player.renderX = dx; player.renderY = dy;
+  player.moving = false; player.autoPath = []; player.lastRuneIdx = dy * maze.width + dx; player.warpFlash = 1;
+  state.trail.push({ x: dx, y: dy, breakBefore: true });
+  window.SW.FOG.revealAroundCell(maze, state.fog, dx, dy, window.SW.FOG.getLanternVisionRadius(player.oil), state.sliding.leverState);
+  window.SW.STATE.spawnParticles(state, dx + 0.5, dy + 0.5, '#e8d4ff', 20, 3);
+  window.SW.STATE.showToast(state, `Echo Rune ${r.label} resonated!`, '#c69bff');
   window.SW.AUDIO.playRuneTeleport();
   return true;
 }
 
 function getChuteAtCell(maze, x, y) {
-  if (x < 0 || y < 0 || x >= maze.width || y >= maze.height) return null;
-  return maze.chuteByIdx[y * maze.width + x] || null;
+  return (x < 0 || y < 0 || x >= maze.width || y >= maze.height) ? null : (maze.chuteByIdx[y * maze.width + x] || null);
 }
 
-window.SW.TELEPORT = {
-  checkRuneTeleport,
-  getChuteAtCell,
-};
+window.SW.TELEPORT = { checkRuneTeleport, getChuteAtCell };

@@ -92,8 +92,11 @@ function updatePlayerMovement(state, dt) {
     if (p.bufferedDir) { const d = p.bufferedDir; p.bufferedDir = null; beginStepInDirection(state, d.dx, d.dy, false); }
     else if (state.heldDirs.length) { const d = state.heldDirs[state.heldDirs.length - 1]; beginStepInDirection(state, d.dx, d.dy, false); }
     else if (p.autoPath.length) {
-      const n = p.autoPath.shift(), dx = n.x - p.x, dy = n.y - p.y;
-      if (Math.abs(dx) + Math.abs(dy) !== 1 || !beginStepInDirection(state, dx, dy, false)) p.autoPath = [];
+      while (p.autoPath.length && p.autoPath[0].x === p.x && p.autoPath[0].y === p.y) p.autoPath.shift();
+      if (p.autoPath.length) {
+        const n = p.autoPath.shift(), dx = n.x - p.x, dy = n.y - p.y;
+        if (Math.abs(dx) + Math.abs(dy) !== 1 || !beginStepInDirection(state, dx, dy, false)) p.autoPath = [];
+      }
     }
   }
 }

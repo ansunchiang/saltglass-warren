@@ -24,20 +24,21 @@ function stepTowardsWaypoint(state, tx, ty) {
   return false;
 }
 
-function performRealWalkSteps(state, count, includeDetour) {
+function performRealWalkSteps(state, count, detourTarget) {
   const { maze, player } = state, path = maze.optimalPath;
   if (!path || path.length < 2) return;
   const limit = Math.min(path.length - 2, Math.max(1, count));
-  let didDetour = false;
+  const wantDetours = typeof detourTarget === 'number' ? detourTarget : (detourTarget ? 1 : 0);
+  let detoursDone = 0;
   for (let i = 1; i <= limit; i++) {
     if (!stepTowardsWaypoint(state, path[i].x, path[i].y)) break;
     state.stats.runTimeSec += 0.44; state.stats.depthTimeSec += 0.44;
-    if (includeDetour && !didDetour && i >= 2) {
+    if (detoursDone < wantDetours && i >= 2) {
       for (const d of window.SW.CONFIG.CARDINAL_DIRS) {
         const nx = player.x + d.dx, ny = player.y + d.dy;
         if (maze.deadEndDepth[ny * maze.width + nx] > 0 && stepTowardsWaypoint(state, nx, ny)) {
           stepTowardsWaypoint(state, player.x - d.dx, player.y - d.dy);
-          state.stats.runTimeSec += 0.9; state.stats.depthTimeSec += 0.9; didDetour = true; break;
+          state.stats.runTimeSec += 0.9; state.stats.depthTimeSec += 0.9; detoursDone++; break;
         }
       }
     }
@@ -54,8 +55,10 @@ function applyDebugQueryParams(state) {
   if (q.get('walk')) {
     if (state.mode === 'title') state.mode = 'playing';
     const r = parseFloat(q.get('walk')), n = Math.max(2, state.maze.optimalPath.length - 1);
-    performRealWalkSteps(state, r <= 1 ? Math.max(1, Math.round(n * r)) : Math.round(r), q.get('detour') === '1');
+    const det = q.get('detour') ? Math.max(0, parseInt(q.get('detour'), 10) || 0) : 0;
+    performRealWalkSteps(state, r <= 1 ? Math.max(1, Math.round(n * r)) : Math.round(r), det);
   }
+  if (q.get('break') === '1') window.SW.TOOLS.tryUsePickaxe(state);
   if (q.get('brine') && state.brine.enabled) { const s = parseFloat(q.get('brine')); if (s > 0) window.SW.BRINE.updateBrineHazard(state, s); }
   if (q.get('oil')) {
     const o = parseFloat(q.get('oil'));

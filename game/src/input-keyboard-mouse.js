@@ -49,19 +49,20 @@ function attachInputHandlers(canvas, state, getLatestView) {
       return;
     }
     if (k === 'Escape') {
+      if (ev.repeat) return;
       if (state.mapOverlay) { state.mapOverlay = false; window.SW.AUDIO.playUiBlip(false); return; }
       if (state.player.autoPath.length) { window.SW.AUTOWALK.cancelAutoWalk(state); window.SW.STATE.showToast(state, 'Auto-walk cancelled', '#9db4c4'); return; }
       handleUiHitboxAction(state, 'toggle_pause'); return;
     }
-    if (k === 'p' || k === 'P') return handleUiHitboxAction(state, 'toggle_pause');
-    if (k === 'n' || k === 'N' || (k === 'S' && ev.shiftKey)) return handleUiHitboxAction(state, 'toggle_mute');
-    if (k === 'm' || k === 'M') { if (!state.paused) { state.heldDirs = []; handleUiHitboxAction(state, 'toggle_map'); } return; }
-    if (k === 'r' || k === 'R') return handleUiHitboxAction(state, 'restart_depth');
+    if (k === 'p' || k === 'P') { if (!ev.repeat) handleUiHitboxAction(state, 'toggle_pause'); return; }
+    if (k === 'n' || k === 'N' || (k === 'S' && ev.shiftKey)) { if (!ev.repeat) handleUiHitboxAction(state, 'toggle_mute'); return; }
+    if (k === 'm' || k === 'M') { if (!ev.repeat && !state.paused) { state.heldDirs = []; handleUiHitboxAction(state, 'toggle_map'); } return; }
+    if (k === 'r' || k === 'R') { if (!ev.repeat) handleUiHitboxAction(state, 'restart_depth'); return; }
     if (state.paused || state.mapOverlay) return;
-    if (k === ' ') return window.SW.TOOLS.tryUsePickaxe(state);
-    if (k === 'c' || k === 'C') return window.SW.TOOLS.useCompassShard(state);
-    if (k === 'x' || k === 'X') return window.SW.TOOLS.toggleChalkMark(state);
-    if (k === 'h' || k === 'H') return window.SW.TOOLS.usePathHint(state);
+    if (k === ' ') { if (!ev.repeat) window.SW.TOOLS.tryUsePickaxe(state); return; }
+    if (k === 'c' || k === 'C') { if (!ev.repeat) window.SW.TOOLS.useCompassShard(state); return; }
+    if (k === 'x' || k === 'X') { if (!ev.repeat) window.SW.TOOLS.toggleChalkMark(state); return; }
+    if (k === 'h' || k === 'H') { if (!ev.repeat) window.SW.TOOLS.usePathHint(state); return; }
 
     const dir = keyToDirection(k);
     if (dir && !ev.repeat) {
