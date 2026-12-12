@@ -12,15 +12,73 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+/** Inspect game/index.html references and game/ files before copying; warns only, never throws. */
+function preflight(repoRoot: string): void {
+  const gameDir = join(repoRoot, 'game');
+  const indexPath = join(gameDir, 'index.html');
+  if (!existsSync(indexPath)) {
+    console.warn('preflight: game/index.html is missing');
+    return;
+  }
+  const html = readFileSync(indexPath, 'utf8');
+  const tagPattern = /<(script|link|img|source|audio|video|iframe)\b[^>]*?\b(src|href)\s*=\s*["']([^"']+)["']/gi;
+  const issues: string[] = [];
+  let refCount = 0;
+  for (const match of html.matchAll(tagPattern)) {
+    const rawRef = match[3] ?? '';
+    refCount++;
+    if (!rawRef || rawRef.startsWith('data:') || rawRef.startsWith('#')) continue;
+    if (/^(https?:)?\/\//i.test(rawRef) || /^[a-z][a-z0-9+.-]*:/i.test(rawRef)) {
+      issues.push(`external reference in index.html: ${rawRef}`);
+      continue;
+    }
+    const cleanRef = rawRef.split(/[?#]/)[0] ?? '';
+    const resolved = cleanRef.startsWith('/') ? join(gameDir, cleanRef) : join(dirname(indexPath), cleanRef);
+    const normTarget = normalize(resolved);
+    if (!normTarget.startsWith(gameDir)) {
+      issues.push(`reference climbs out of game/: ${rawRef}`);
+      continue;
+    }
+    if (!existsSync(normTarget) || !statSync(normTarget).isFile()) {
+      issues.push(`missing referenced file: ${rawRef}`);
+    }
+  }
+
+  let walkedFiles = 0;
+  const walkStack = [gameDir];
+  while (walkStack.length > 0) {
+    const current = walkStack.pop()!;
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const fullPath = join(current, entry.name);
+      const st = lstatSync(fullPath);
+      if (st.isSymbolicLink()) {
+        issues.push(`symlink inside game/: ${relative(repoRoot, fullPath)}`);
+      } else if (st.isDirectory()) {
+        walkStack.push(fullPath);
+      } else if (st.isFile()) {
+        walkedFiles++;
+      }
+    }
+  }
+
+  if (issues.length > 0) {
+    for (const issue of issues) console.warn(`preflight warning: ${issue}`);
+  } else {
+    console.log(`preflight ok: ${refCount} index.html references checked across ${walkedFiles} game files`);
+  }
+}
+
+preflight(here);
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
