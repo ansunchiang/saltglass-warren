@@ -36,7 +36,7 @@ Saltglass Warren is an original top-down subterranean maze game where you guide 
 - **Pickaxe**: `Space` or `Left-Click` an adjacent cracked seam
 - **Chalk**: `X` or `Right-Click` a floor tile
 - **Compass Shard**: `C` | **Hint**: `H`
-- **Full-Screen Map**: `M` | **Pause**: `P` or `Esc` | **Restart Depth**: `R` | **Mute Audio**: `S`
+- **Full-Screen Map**: `M` | **Pause**: `P` or `Esc` | **Restart Depth**: `R` | **Mute Audio**: `N` (or `Shift+S` / HUD `♪`)
 - **Zoom**: `Mouse Wheel` over the maze viewport
 
 ## Run it

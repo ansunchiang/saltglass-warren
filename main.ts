@@ -1,16 +1,9 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Saltglass Warren make.fun entry hand-in (Node 22, standard library only).
+// Runs a deterministic preflight report on game/ and screenshots/, copies both to /output
+// (or MAKEFUN_OUTPUT_DIR locally), and writes /output/dossier.json via vendor/makefun-game.ts.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Serve locally:  node serve.ts  (then open http://localhost:8080)
+// Build dossier:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -55,26 +48,57 @@ function preflight(repoRoot: string): void {
   }
 
   let walkedFiles = 0;
+  let walkedDirs = 0;
+  let authoredSourceBytes = 0;
+  const sourceExt = /\.(html|js|mjs|css|json|glsl|vert|frag|wgsl)$/i;
+  const vendorOrMin = /(^|\/)vendor\/|\.min\.(js|mjs|css)$/i;
   const walkStack = [gameDir];
   while (walkStack.length > 0) {
     const current = walkStack.pop()!;
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const fullPath = join(current, entry.name);
+      const relGame = relative(gameDir, fullPath).replace(/\\/g, '/');
       const st = lstatSync(fullPath);
       if (st.isSymbolicLink()) {
         issues.push(`symlink inside game/: ${relative(repoRoot, fullPath)}`);
       } else if (st.isDirectory()) {
+        walkedDirs++;
         walkStack.push(fullPath);
       } else if (st.isFile()) {
         walkedFiles++;
+        if (sourceExt.test(relGame) && !vendorOrMin.test(relGame)) {
+          authoredSourceBytes += st.size;
+        }
       }
     }
+  }
+
+  const shotsDir = join(repoRoot, 'screenshots');
+  const shotSummaries: string[] = [];
+  if (existsSync(shotsDir)) {
+    const names = readdirSync(shotsDir).filter((n) => !n.startsWith('.')).sort();
+    for (const name of names) {
+      const st = lstatSync(join(shotsDir, name));
+      if (st.isFile()) {
+        const kb = (st.size / 1024).toFixed(1);
+        shotSummaries.push(`${name}=${kb}KiB`);
+        if (st.size > 262144) issues.push(`screenshot over 256 KiB cap: ${name} (${st.size} bytes)`);
+      }
+    }
+  } else {
+    issues.push('screenshots/ directory is missing');
+  }
+
+  if (authoredSourceBytes > 163840) {
+    issues.push(`authored source ${authoredSourceBytes} bytes exceeds 163,840-byte dossier text cap`);
   }
 
   if (issues.length > 0) {
     for (const issue of issues) console.warn(`preflight warning: ${issue}`);
   } else {
-    console.log(`preflight ok: ${refCount} index.html references checked across ${walkedFiles} game files`);
+    console.log(
+      `preflight ok: ${refCount} refs, ${walkedFiles} files + ${walkedDirs} dirs, authored source ${authoredSourceBytes}/163840 bytes, screenshots [${shotSummaries.join(', ')}]`
+    );
   }
 }
 

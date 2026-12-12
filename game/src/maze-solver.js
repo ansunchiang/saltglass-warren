@@ -1,262 +1,155 @@
 /* State-space BFS solver over (cell, keyMask, leverState), zero-trap verifier, dead-end tagging, and par targets */
 window.SW = window.SW || {};
 
-function computePlainDistances(maze, startX, startY, allowCracked) {
-  const { width, height, tiles } = maze;
-  const { TILE, CARDINAL_DIRS } = window.SW.CONFIG;
-  const dist = new Int32Array(width * height).fill(-1);
-  const queue = new Int32Array(width * height);
-  let head = 0, tail = 0;
-  const sIdx = startY * width + startX;
-  dist[sIdx] = 0;
-  queue[tail++] = sIdx;
-
-  while (head < tail) {
-    const idx = queue[head++];
-    const cx = idx % width, cy = (idx - cx) / width;
-    const nd = dist[idx] + 1;
+function computePlainDistances(maze, sx, sy, allowCracked) {
+  const { width: w, height: h, tiles } = maze, { TILE, CARDINAL_DIRS } = window.SW.CONFIG;
+  const dist = new Int32Array(w * h).fill(-1), q = new Int32Array(w * h);
+  let hd = 0, tl = 0, s = sy * w + sx;
+  dist[s] = 0; q[tl++] = s;
+  while (hd < tl) {
+    const idx = q[hd++], cx = idx % w, cy = (idx - cx) / w, nd = dist[idx] + 1;
     for (let i = 0; i < 4; i++) {
       const nx = cx + CARDINAL_DIRS[i].dx, ny = cy + CARDINAL_DIRS[i].dy;
-      if (nx <= 0 || ny <= 0 || nx >= width - 1 || ny >= height - 1) continue;
-      const nIdx = ny * width + nx;
-      if (dist[nIdx] !== -1) continue;
-      const t = tiles[nIdx];
-      if (t === TILE.WALL || (t === TILE.CRACKED && !allowCracked)) continue;
-      dist[nIdx] = nd;
-      queue[tail++] = nIdx;
+      if (nx <= 0 || ny <= 0 || nx >= w - 1 || ny >= h - 1) continue;
+      const ni = ny * w + nx;
+      if (dist[ni] !== -1 || tiles[ni] === TILE.WALL || (tiles[ni] === TILE.CRACKED && !allowCracked)) continue;
+      dist[ni] = nd; q[tl++] = ni;
     }
   }
   return dist;
 }
 
-function canStepIntoCell(maze, toIdx, dx, dy, keyMask, leverState, opts) {
-  const { TILE } = window.SW.CONFIG;
-  const t = maze.tiles[toIdx];
+function canStepIntoCell(maze, toIdx, dx, dy, km, lv, opts) {
+  const { TILE } = window.SW.CONFIG, t = maze.tiles[toIdx];
   if (t === TILE.WALL || (t === TILE.CRACKED && !(opts && opts.allowCracked))) return false;
-  if (t === TILE.GATE) {
-    const c = maze.gateColorMap[toIdx];
-    if (c >= 0 && ((keyMask >> c) & 1) === 0) return false;
-  }
-  if ((t === TILE.BULKHEAD_A && leverState === 0) || (t === TILE.BULKHEAD_B && leverState === 1)) return false;
-  const chute = maze.chuteByIdx[toIdx];
-  if (chute && (dx !== chute.dx || dy !== chute.dy)) return false;
-  return true;
+  if (t === TILE.GATE) { const c = maze.gateColorMap[toIdx]; if (c >= 0 && ((km >> c) & 1) === 0) return false; }
+  if ((t === TILE.BULKHEAD_A && lv === 0) || (t === TILE.BULKHEAD_B && lv === 1)) return false;
+  const ch = maze.chuteByIdx[toIdx];
+  return !(ch && (dx !== ch.dx || dy !== ch.dy));
 }
 
 function stepStateTransition(maze, cx, cy, dir, km, lv, opts) {
-  const { width, height } = maze;
-  const nx = cx + dir.dx, ny = cy + dir.dy;
-  if (nx <= 0 || ny <= 0 || nx >= width - 1 || ny >= height - 1) return null;
-  const nIdx = ny * width + nx;
-  if (!canStepIntoCell(maze, nIdx, dir.dx, dir.dy, km, lv, opts)) return null;
-
-  let landIdx = nIdx;
-  const chute = maze.chuteByIdx[nIdx];
-  if (chute) {
-    const ax = nx + chute.dx, ay = ny + chute.dy;
-    if (ax <= 0 || ay <= 0 || ax >= width - 1 || ay >= height - 1) return null;
-    const aIdx = ay * width + ax;
-    if (!canStepIntoCell(maze, aIdx, chute.dx, chute.dy, km, lv, opts)) return null;
-    landIdx = aIdx;
+  const { width: w, height: h } = maze, nx = cx + dir.dx, ny = cy + dir.dy;
+  if (nx <= 0 || ny <= 0 || nx >= w - 1 || ny >= h - 1) return null;
+  const ni = ny * w + nx;
+  if (!canStepIntoCell(maze, ni, dir.dx, dir.dy, km, lv, opts)) return null;
+  let land = ni;
+  const ch = maze.chuteByIdx[ni];
+  if (ch) {
+    const ax = nx + ch.dx, ay = ny + ch.dy;
+    if (ax <= 0 || ay <= 0 || ax >= w - 1 || ay >= h - 1) return null;
+    const ai = ay * w + ax;
+    if (!canStepIntoCell(maze, ai, ch.dx, ch.dy, km, lv, opts)) return null;
+    land = ai;
   }
-
-  const rune = maze.runeByIdx[landIdx];
-  if (rune && !(opts && opts.ignoreRunes)) landIdx = rune.targetY * width + rune.targetX;
-
-  let nextKm = km;
-  const keyObj = maze.keyByIdx[landIdx];
-  if (keyObj) nextKm = km | (1 << keyObj.color);
-  const nextLv = maze.leverByIdx[landIdx] ? (lv ^ 1) : lv;
-  return { landIdx, nextKm, nextLv };
+  const rn = maze.runeByIdx[land];
+  if (rn && !(opts && opts.ignoreRunes)) land = rn.targetY * w + rn.targetX;
+  const ko = maze.keyByIdx[land];
+  return { landIdx: land, nextKm: ko ? (km | (1 << ko.color)) : km, nextLv: maze.leverByIdx[land] ? (lv ^ 1) : lv };
 }
 
-function solveMazeStateSpace(maze, startOverride, opts) {
-  const { width, height } = maze;
-  const { CARDINAL_DIRS } = window.SW.CONFIG;
-  const totalCells = width * height;
-  const maxK = 1 << Math.max(0, maze.keyCount || 0);
-  const maxL = maze.levers && maze.levers.length > 0 ? 2 : 1;
-  const totalStates = totalCells * maxK * maxL;
-  const strideK = totalCells, strideL = totalCells * maxK;
-  const encode = (i, km, lv) => i + km * strideK + lv * strideL;
+function solveMazeStateSpace(maze, startOvr, opts) {
+  const { width: w, height: h } = maze, dirs = window.SW.CONFIG.CARDINAL_DIRS;
+  const cells = w * h, maxK = 1 << Math.max(0, maze.keyCount || 0), maxL = maze.levers.length ? 2 : 1;
+  const total = cells * maxK * maxL, sk = cells, sl = cells * maxK;
+  const enc = (i, k, l) => i + k * sk + l * sl;
+  const sx = startOvr ? startOvr.x : maze.start.x, sy = startOvr ? startOvr.y : maze.start.y;
+  const ik = startOvr && typeof startOvr.keyMask === 'number' ? startOvr.keyMask : 0;
+  const il = startOvr && typeof startOvr.leverState === 'number' ? startOvr.leverState : 0;
+  const exitIdx = maze.exit.y * w + maze.exit.x;
 
-  const sx = startOverride ? startOverride.x : maze.start.x;
-  const sy = startOverride ? startOverride.y : maze.start.y;
-  const initKm = startOverride && typeof startOverride.keyMask === 'number' ? startOverride.keyMask : 0;
-  const initLv = startOverride && typeof startOverride.leverState === 'number' ? startOverride.leverState : 0;
-  const exitIdx = maze.exit.y * width + maze.exit.x;
-
-  const visited = new Uint8Array(totalStates);
-  const parent = new Int32Array(totalStates).fill(-1);
-  const dist = new Int32Array(totalStates).fill(-1);
-  const queue = new Int32Array(totalStates);
-  const startState = encode(sy * width + sx, initKm, initLv);
-  visited[startState] = 1;
-  dist[startState] = 0;
-  let head = 0, tail = 0, goalState = -1;
-  queue[tail++] = startState;
+  const vis = new Uint8Array(total), par = new Int32Array(total).fill(-1), dist = new Int32Array(total).fill(-1), q = new Int32Array(total);
+  const s0 = enc(sy * w + sx, ik, il);
+  vis[s0] = 1; dist[s0] = 0; q[0] = s0;
+  let hd = 0, tl = 1, goal = -1;
   const reachableStates = [];
 
-  while (head < tail) {
-    const st = queue[head++];
-    reachableStates.push(st);
-    const lv = Math.floor(st / strideL);
-    const rem = st - lv * strideL;
-    const km = Math.floor(rem / strideK);
-    const idx = rem - km * strideK;
-    if (idx === exitIdx && goalState === -1) {
-      goalState = st;
-      if (!(opts && opts.exploreAll)) break;
-    }
-    const cx = idx % width, cy = (idx - cx) / width;
+  while (hd < tl) {
+    const st = q[hd++]; reachableStates.push(st);
+    const lv = Math.floor(st / sl), rem = st - lv * sl, km = Math.floor(rem / sk), idx = rem - km * sk;
+    if (idx === exitIdx && goal === -1) { goal = st; if (!(opts && opts.exploreAll)) break; }
+    const cx = idx % w, cy = (idx - cx) / w;
     for (let i = 0; i < 4; i++) {
-      const tr = stepStateTransition(maze, cx, cy, CARDINAL_DIRS[i], km, lv, opts);
+      const tr = stepStateTransition(maze, cx, cy, dirs[i], km, lv, opts);
       if (!tr) continue;
-      const ns = encode(tr.landIdx, tr.nextKm, tr.nextLv);
-      if (visited[ns]) continue;
-      visited[ns] = 1;
-      parent[ns] = st;
-      dist[ns] = dist[st] + 1;
-      queue[tail++] = ns;
+      const ns = enc(tr.landIdx, tr.nextKm, tr.nextLv);
+      if (vis[ns]) continue;
+      vis[ns] = 1; par[ns] = st; dist[ns] = dist[st] + 1; q[tl++] = ns;
     }
   }
-
-  if (goalState === -1) return { solvable: false, steps: -1, path: [], reachableStates };
+  if (goal === -1) return { solvable: false, steps: -1, path: [], reachableStates };
   const path = [];
-  for (let cur = goalState; cur !== -1; cur = parent[cur]) {
-    const lv = Math.floor(cur / strideL);
-    const rem = cur - lv * strideL;
-    const km = Math.floor(rem / strideK);
-    const idx = rem - km * strideK;
-    path.push({ x: idx % width, y: Math.floor(idx / width), idx, keyMask: km, leverState: lv });
+  for (let cur = goal; cur !== -1; cur = par[cur]) {
+    const lv = Math.floor(cur / sl), rem = cur - lv * sl, km = Math.floor(rem / sk), idx = rem - km * sk;
+    path.push({ x: idx % w, y: Math.floor(idx / w), idx, keyMask: km, leverState: lv });
   }
   path.reverse();
-  return { solvable: true, steps: dist[goalState], path, reachableStates };
+  return { solvable: true, steps: dist[goal], path, reachableStates };
 }
 
 function verifyZeroTrapStates(maze) {
-  const { width, height } = maze;
-  const { CARDINAL_DIRS } = window.SW.CONFIG;
-  const totalCells = width * height;
-  const maxK = 1 << Math.max(0, maze.keyCount || 0);
-  const maxL = maze.levers && maze.levers.length > 0 ? 2 : 1;
-  const totalStates = totalCells * maxK * maxL;
-  const strideK = totalCells, strideL = totalCells * maxK;
-  const exitIdx = maze.exit.y * width + maze.exit.x;
-  const encode = (i, km, lv) => i + km * strideK + lv * strideL;
-
-  const startState = encode(maze.start.y * width + maze.start.x, 0, 0);
-  const visited = new Uint8Array(totalStates);
-  const queue = new Int32Array(totalStates);
-  const revEdges = new Array(totalStates);
-  const dist = new Int32Array(totalStates).fill(-1);
-  visited[startState] = 1;
-  dist[startState] = 0;
-  let head = 0, tail = 0, shortest = -1;
-  queue[tail++] = startState;
+  const { width: w, height: h } = maze, dirs = window.SW.CONFIG.CARDINAL_DIRS;
+  const cells = w * h, maxK = 1 << Math.max(0, maze.keyCount || 0), maxL = maze.levers.length ? 2 : 1;
+  const total = cells * maxK * maxL, sk = cells, sl = cells * maxK, exitIdx = maze.exit.y * w + maze.exit.x;
+  const enc = (i, k, l) => i + k * sk + l * sl, s0 = enc(maze.start.y * w + maze.start.x, 0, 0);
+  const vis = new Uint8Array(total), q = new Int32Array(total), rev = new Array(total), dist = new Int32Array(total).fill(-1);
+  vis[s0] = 1; dist[s0] = 0; q[0] = s0;
+  let hd = 0, tl = 1, shortest = -1;
   const goals = [];
 
-  while (head < tail) {
-    const st = queue[head++];
-    const lv = Math.floor(st / strideL);
-    const rem = st - lv * strideL;
-    const km = Math.floor(rem / strideK);
-    const idx = rem - km * strideK;
-    if (idx === exitIdx) {
-      goals.push(st);
-      if (shortest === -1) shortest = dist[st];
-      continue;
-    }
-    const cx = idx % width, cy = (idx - cx) / width;
+  while (hd < tl) {
+    const st = q[hd++], lv = Math.floor(st / sl), rem = st - lv * sl, km = Math.floor(rem / sk), idx = rem - km * sk;
+    if (idx === exitIdx) { goals.push(st); if (shortest === -1) shortest = dist[st]; continue; }
+    const cx = idx % w, cy = (idx - cx) / w;
     for (let i = 0; i < 4; i++) {
-      const tr = stepStateTransition(maze, cx, cy, CARDINAL_DIRS[i], km, lv, null);
+      const tr = stepStateTransition(maze, cx, cy, dirs[i], km, lv, null);
       if (!tr) continue;
-      const ns = encode(tr.landIdx, tr.nextKm, tr.nextLv);
-      if (!revEdges[ns]) revEdges[ns] = [st];
-      else revEdges[ns].push(st);
-      if (!visited[ns]) {
-        visited[ns] = 1;
-        dist[ns] = dist[st] + 1;
-        queue[tail++] = ns;
-      }
+      const ns = enc(tr.landIdx, tr.nextKm, tr.nextLv);
+      if (!rev[ns]) rev[ns] = [st]; else rev[ns].push(st);
+      if (!vis[ns]) { vis[ns] = 1; dist[ns] = dist[st] + 1; q[tl++] = ns; }
     }
   }
-
-  if (goals.length === 0) return { ok: false, reason: 'unsolvable from start' };
-  const canEscape = new Uint8Array(totalStates);
-  const revQ = new Int32Array(tail);
-  let rHead = 0, rTail = 0;
-  for (let i = 0; i < goals.length; i++) {
-    canEscape[goals[i]] = 1;
-    revQ[rTail++] = goals[i];
+  if (!goals.length) return { ok: false, reason: 'unsolvable' };
+  const esc = new Uint8Array(total), rq = new Int32Array(tl);
+  let rh = 0, rt = 0;
+  for (const g of goals) { esc[g] = 1; rq[rt++] = g; }
+  while (rh < rt) {
+    const preds = rev[rq[rh++]];
+    if (preds) for (const p of preds) if (!esc[p]) { esc[p] = 1; rq[rt++] = p; }
   }
-  while (rHead < rTail) {
-    const preds = revEdges[revQ[rHead++]];
-    if (!preds) continue;
-    for (let i = 0; i < preds.length; i++) {
-      if (!canEscape[preds[i]]) {
-        canEscape[preds[i]] = 1;
-        revQ[rTail++] = preds[i];
-      }
-    }
-  }
-  return rTail < tail ? { ok: false, reason: `${tail - rTail} trap states` } : { ok: true, optimalSteps: shortest };
+  return rt < tl ? { ok: false, reason: `${tl - rt} traps` } : { ok: true, optimalSteps: shortest };
 }
 
 function tagDeadEndPockets(maze) {
-  const { width, height, tiles } = maze;
-  const { TILE, CARDINAL_DIRS } = window.SW.CONFIG;
-  const total = width * height;
-  const degree = new Uint8Array(total);
-  const pruned = new Uint8Array(total);
-  const depth = new Uint8Array(total);
-  const keep = new Uint8Array(total);
-  const protect = (x, y) => { if (x >= 0 && y >= 0 && x < width && y < height) keep[y * width + x] = 1; };
+  const { width: w, height: h, tiles } = maze, { TILE, CARDINAL_DIRS: dirs } = window.SW.CONFIG, n = w * h;
+  const deg = new Uint8Array(n), pr = new Uint8Array(n), dep = new Uint8Array(n), keep = new Uint8Array(n);
+  const save = (x, y) => { if (x >= 0 && y >= 0 && x < w && y < h) keep[y * w + x] = 1; };
+  save(maze.start.x, maze.start.y); save(maze.exit.x, maze.exit.y);
+  maze.keys.forEach((o) => save(o.x, o.y)); maze.levers.forEach((o) => save(o.x, o.y)); maze.runes.forEach((o) => save(o.x, o.y));
 
-  protect(maze.start.x, maze.start.y);
-  protect(maze.exit.x, maze.exit.y);
-  maze.keys.forEach((o) => protect(o.x, o.y));
-  maze.levers.forEach((o) => protect(o.x, o.y));
-  maze.runes.forEach((o) => protect(o.x, o.y));
-
-  const open = (t) => t !== TILE.WALL && t !== TILE.CRACKED;
-  const queue = [];
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      const idx = y * width + x;
-      if (!open(tiles[idx])) continue;
-      let deg = 0;
-      for (let d = 0; d < 4; d++) if (open(tiles[(y + CARDINAL_DIRS[d].dy) * width + (x + CARDINAL_DIRS[d].dx)])) deg++;
-      degree[idx] = deg;
-      if (deg <= 1 && !keep[idx]) {
-        queue.push(idx);
-        depth[idx] = 1;
-      }
+  const open = (t) => t !== TILE.WALL && t !== TILE.CRACKED, q = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x; if (!open(tiles[i])) continue;
+    let d = 0; for (let k = 0; k < 4; k++) if (open(tiles[(y + dirs[k].dy) * w + (x + dirs[k].dx)])) d++;
+    deg[i] = d; if (d <= 1 && !keep[i]) { q.push(i); dep[i] = 1; }
+  }
+  for (let hd = 0; hd < q.length; hd++) {
+    const i = q[hd]; if (pr[i]) continue; pr[i] = 1;
+    const cx = i % w, cy = (i - cx) / w;
+    for (let k = 0; k < 4; k++) {
+      const ni = (cy + dirs[k].dy) * w + (cx + dirs[k].dx);
+      if (pr[ni] || !open(tiles[ni]) || keep[ni]) continue;
+      if (deg[ni] > 0) deg[ni]--;
+      if (deg[ni] <= 1) { dep[ni] = Math.min(255, dep[i] + 1); q.push(ni); }
     }
   }
-  for (let head = 0; head < queue.length; head++) {
-    const idx = queue[head];
-    if (pruned[idx]) continue;
-    pruned[idx] = 1;
-    const cx = idx % width, cy = (idx - cx) / width;
-    for (let d = 0; d < 4; d++) {
-      const nIdx = (cy + CARDINAL_DIRS[d].dy) * width + (cx + CARDINAL_DIRS[d].dx);
-      if (pruned[nIdx] || !open(tiles[nIdx]) || keep[nIdx]) continue;
-      if (degree[nIdx] > 0) degree[nIdx]--;
-      if (degree[nIdx] <= 1) {
-        depth[nIdx] = Math.min(255, depth[idx] + 1);
-        queue.push(nIdx);
-      }
-    }
-  }
-  maze.deadEndDepth = depth;
-  return depth;
+  maze.deadEndDepth = dep;
+  return dep;
 }
 
-function computeParTargets(depthDef, optimalSteps) {
-  const parSteps = Math.max(12, Math.round(optimalSteps * 1.24 + 4));
-  const parTimeSec = Math.max(8, Math.round(parSteps / depthDef.parSpeed + 5));
-  return { parSteps, parTimeSec };
+function computeParTargets(def, optSteps) {
+  const parSteps = Math.max(12, Math.round(optSteps * 1.24 + 4));
+  return { parSteps, parTimeSec: Math.max(8, Math.round(parSteps / def.parSpeed + 5)) };
 }
 
 window.SW.SOLVER = { computePlainDistances, canStepIntoCell, solveMazeStateSpace, verifyZeroTrapStates, tagDeadEndPockets, computeParTargets };

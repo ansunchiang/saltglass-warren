@@ -5,8 +5,8 @@ function computeCameraTransform(state) {
   const { LAYOUT } = window.SW.CONFIG;
   const { maze, camera } = state;
   const ts = maze.tileSize, worldW = maze.width * ts, worldH = maze.height * ts;
-  const fit = Math.min((LAYOUT.mazeW - 36) / worldW, (LAYOUT.mazeH - 36) / worldH);
-  const zoom = fit >= 0.92 ? Math.min(1.06, fit) * camera.zoom : camera.zoom;
+  const fit = Math.min((LAYOUT.mazeW - 24) / worldW, (LAYOUT.mazeH - 24) / worldH);
+  const zoom = (fit >= 0.88 && fit <= 1.24 ? fit : 1.0) * camera.zoom;
   const viewW = LAYOUT.mazeW / zoom, viewH = LAYOUT.mazeH / zoom;
 
   const camX = worldW <= viewW ? worldW * 0.5 : Math.max(viewW * 0.5, Math.min(worldW - viewW * 0.5, camera.x));
@@ -152,12 +152,13 @@ function drawDynamicWallsAndItems(ctx, state, ts) {
   maze.gates.forEach((g) => {
     if (g.opened) return;
     const meta = KEY_COLORS[g.color] || KEY_COLORS[0], px = g.x * ts, py = g.y * ts;
+    ctx.fillStyle = meta.fill; ctx.globalAlpha = 0.22; ctx.fillRect(px - 2, py - 2, ts + 4, ts + 4); ctx.globalAlpha = 1;
     ctx.fillStyle = '#131d2a'; ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
-    ctx.strokeStyle = meta.fill; ctx.lineWidth = 3.4; ctx.strokeRect(px + 4, py + 4, ts - 8, ts - 8);
+    ctx.strokeStyle = meta.fill; ctx.lineWidth = 3.6; ctx.strokeRect(px + 4, py + 4, ts - 8, ts - 8);
     ctx.lineWidth = 2.8;
     for (let b = 1; b <= 3; b++) { ctx.beginPath(); ctx.moveTo(px + (ts / 4) * b, py + 5); ctx.lineTo(px + (ts / 4) * b, py + ts - 5); ctx.stroke(); }
     ctx.fillStyle = meta.glow;
-    ctx.beginPath(); ctx.moveTo(px + ts * 0.5, py + ts * 0.24); ctx.lineTo(px + ts * 0.72, py + ts * 0.5); ctx.lineTo(px + ts * 0.5, py + ts * 0.76); ctx.lineTo(px + ts * 0.28, py + ts * 0.5); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(px + ts * 0.5, py + ts * 0.22); ctx.lineTo(px + ts * 0.74, py + ts * 0.5); ctx.lineTo(px + ts * 0.5, py + ts * 0.78); ctx.lineTo(px + ts * 0.26, py + ts * 0.5); ctx.closePath(); ctx.fill();
   });
 
   maze.bulkheads.forEach((bh) => {
@@ -177,10 +178,10 @@ function drawDynamicWallsAndItems(ctx, state, ts) {
     if (k.collected || !fog.explored[k.idx]) return;
     const meta = KEY_COLORS[k.color] || KEY_COLORS[0];
     ctx.save(); ctx.translate((k.x + 0.5) * ts, (k.y + 0.5) * ts + Math.sin(t * 3.8 + i) * 3);
-    ctx.fillStyle = meta.glow; ctx.globalAlpha = 0.42; ctx.beginPath(); ctx.arc(0, 0, ts * 0.38, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
-    ctx.strokeStyle = meta.fill; ctx.lineWidth = 3.4;
-    ctx.beginPath(); ctx.arc(-6, 0, 6.8, 0, 6.283); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(15, 0); ctx.lineTo(15, 6); ctx.moveTo(9, 0); ctx.lineTo(9, 5); ctx.stroke();
+    ctx.fillStyle = meta.glow; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(0, 0, ts * 0.42, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = meta.fill; ctx.fillStyle = meta.glow; ctx.lineWidth = 3.8;
+    ctx.beginPath(); ctx.arc(-7, 0, 7.5, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(16, 0); ctx.lineTo(16, 7); ctx.moveTo(10, 0); ctx.lineTo(10, 6); ctx.stroke();
     ctx.restore();
   });
 
@@ -237,15 +238,20 @@ function drawPlayerIla(ctx, state, ts) {
     ctx.strokeStyle = `rgba(218, 180, 255, ${player.warpFlash.toFixed(2)})`; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(0, 0, ts * (0.4 + (1 - player.warpFlash) * 0.6), 0, 6.283); ctx.stroke();
   }
-  ctx.fillStyle = '#243c56'; ctx.strokeStyle = '#df9f52'; ctx.lineWidth = 2.6;
-  ctx.beginPath(); ctx.arc(0, 1, ts * 0.27, 0, 6.283); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#f5e7cc'; ctx.beginPath(); ctx.arc(0, -2, ts * 0.14, 0, 6.283); ctx.fill();
+  // Layered lamp-keeper cloak, copper shoulder trim, hood highlight, and swinging brass lantern
+  const fx = player.facingX || 0, fy = player.facingY || 0;
+  ctx.fillStyle = '#1b3148'; ctx.strokeStyle = '#d99a4e'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.ellipse(-fx * 2.5, 2 - fy * 2, ts * 0.30, ts * 0.27, 0, 0, 6.283); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2d4d6d'; ctx.beginPath(); ctx.arc(0, 0, ts * 0.22, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#f8ebd0'; ctx.strokeStyle = '#c4863c'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(fx * 1.5, -2.5 + fy * 1.2, ts * 0.145, 0, 6.283); ctx.fill(); ctx.stroke();
 
-  const lx = (player.facingX || 0) * (ts * 0.27), ly = (player.facingY || 0) * (ts * 0.27) + Math.sin(t * 6) * 1.2;
-  ctx.fillStyle = '#5c3c16'; ctx.strokeStyle = '#f8cc6e'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(lx, ly, 6.6, 0, 6.283); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = player.oil > 25 ? '#fff7d4' : '#ff8c42';
-  ctx.beginPath(); ctx.arc(lx, ly, 3.8, 0, 6.283); ctx.fill();
+  const lx = fx * (ts * 0.31), ly = fy * (ts * 0.31) + Math.sin(t * 6) * 1.2;
+  ctx.strokeStyle = '#d9a452'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx * 6, fy * 6); ctx.lineTo(lx, ly); ctx.stroke();
+  ctx.fillStyle = '#5c3c16'; ctx.strokeStyle = '#ffe082'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.arc(lx, ly, 7.2, 0, 6.283); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = player.oil > 25 ? '#fffbe0' : '#ff8c42';
+  ctx.beginPath(); ctx.arc(lx, ly, 4.2, 0, 6.283); ctx.fill();
   ctx.restore();
 }
 

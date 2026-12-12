@@ -18,7 +18,14 @@ function drawFieldNotesStrip(ctx, state, boxX, topY, boxW) {
     note = `Salt-Keys ${owned}/${maze.keys.length} (${maze.keys.map((k) => KEY_COLORS[k.color].name).join(', ')})`;
   } else if (maze.crackedWalls.length > 0) note = `Pickaxe: ${player.pickaxeCharges} left · Cut seams`;
 
-  drawFittedText(ctx, `DEPTH ${state.depth}: ${maze.name}`, boxX + pad + 10, topY + 22, innerW - 20, `700 18px ${GAMEPLAY.fontSerif}`, PALETTE.parchmentInk, 'left', state);
+  drawFittedText(ctx, `DEPTH ${state.depth}: ${maze.name}`, boxX + pad + 10, topY + 22, innerW - (maze.keys.length ? 92 : 20), `700 18px ${GAMEPLAY.fontSerif}`, PALETTE.parchmentInk, 'left', state);
+  if (maze.keys.length > 0) {
+    for (let k = maze.keys.length - 1, kx = boxX + pad + innerW - 14; k >= 0; k--, kx -= 22) {
+      const m = KEY_COLORS[k] || KEY_COLORS[0], has = ((player.keyMask >> k) & 1) === 1;
+      ctx.fillStyle = has ? m.fill : 'rgba(60, 45, 30, 0.14)'; ctx.strokeStyle = m.ink; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(kx, topY + 13); ctx.lineTo(kx + 7, topY + 21); ctx.lineTo(kx, topY + 29); ctx.lineTo(kx - 7, topY + 21); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
   drawFittedText(ctx, note, boxX + pad + 10, topY + 52, innerW - 20, `600 18px ${GAMEPLAY.fontSans}`, '#5c4327', 'left', state);
 }
 
@@ -168,7 +175,7 @@ function renderMapPanel(ctx, state) {
 function renderFullMapOverlay(ctx, state) {
   if (!state.mapOverlay) return;
   const { GAME_WIDTH, GAME_HEIGHT } = window.SW.CONFIG;
-  ctx.save(); ctx.fillStyle = 'rgba(5, 10, 16, 0.78)'; ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  ctx.save(); ctx.fillStyle = 'rgba(5, 10, 16, 0.90)'; ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
   drawCartographerMap(ctx, state, Math.floor((GAME_WIDTH - 1040) * 0.5), Math.floor((GAME_HEIGHT - 604) * 0.5) + 18, 1040, 604, true);
   ctx.restore();
 }

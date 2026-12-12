@@ -1,4 +1,4 @@
-/* Seeded offscreen surface caching for basalt walls, cyan salt-crystal rims, flagstones, cobwebs, and parchment */
+/* Seeded offscreen surface caching: basalt walls, crystal facets, ambient-occlusion floors, cobwebs, parchment */
 window.SW = window.SW || {};
 
 let cachedMazeKey = '', cachedFloorCanvas = null, cachedWallCanvas = null, cachedParchmentCanvas = null, cachedParchmentFullCanvas = null;
@@ -10,30 +10,56 @@ function buildFloorCache(maze) {
   const { width: w, height: h, tileSize: ts, tiles, deadEndDepth, seed } = maze;
   const W = window.SW.CONFIG.TILE.WALL, rng = window.SW.RNG.createSeededRandom(seed ^ 0x1a2b3c);
   const canvas = makeOffscreenCanvas(w * ts, h * ts), ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#0c141e'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#0b131d'; ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const idx = y * w + x; if (tiles[idx] === W) continue;
       const px = x * ts, py = y * ts, sh = rng.int(-7, 8);
-      ctx.fillStyle = `rgb(${84 + sh},${70 + sh},${54 + Math.floor(sh * 0.7)})`;
+      // Warm hand-dressed cavern sandstone/amber flagstones
+      ctx.fillStyle = `rgb(${94 + sh},${77 + sh},${58 + Math.floor(sh * 0.7)})`;
       ctx.fillRect(px, py, ts, ts);
-      ctx.strokeStyle = 'rgba(16, 20, 28, 0.5)'; ctx.lineWidth = 1.2; ctx.strokeRect(px + 0.6, py + 0.6, ts - 1.2, ts - 1.2);
+      ctx.strokeStyle = 'rgba(18, 22, 30, 0.45)'; ctx.lineWidth = 1.2; ctx.strokeRect(px + 0.6, py + 0.6, ts - 1.2, ts - 1.2);
+      // Subtle flagstone cross-joint for hand-laid stone feel
+      if (rng.chance(0.55)) {
+        const split = Math.round(ts * rng.range(0.36, 0.64));
+        ctx.strokeStyle = 'rgba(18, 22, 30, 0.25)'; ctx.lineWidth = 1;
+        ctx.beginPath();
+        if (rng.chance(0.5)) { ctx.moveTo(px + split, py + 2); ctx.lineTo(px + split, py + ts - 2); }
+        else { ctx.moveTo(px + 2, py + split); ctx.lineTo(px + ts - 2, py + split); }
+        ctx.stroke();
+      }
+
       for (let d = 0; d < 4; d++) {
-        ctx.fillStyle = rng.chance(0.5) ? 'rgba(240, 212, 155, 0.11)' : 'rgba(14, 18, 26, 0.14)';
+        ctx.fillStyle = rng.chance(0.5) ? 'rgba(248, 218, 158, 0.12)' : 'rgba(14, 18, 26, 0.14)';
         ctx.beginPath(); ctx.arc(px + rng.range(5, ts - 6), py + rng.range(5, ts - 6), rng.range(1.2, 3.2), 0, 6.283); ctx.fill();
       }
-      if (rng.chance(0.35)) { ctx.fillStyle = 'rgba(162, 246, 255, 0.3)'; ctx.fillRect(px + rng.range(6, ts - 8), py + rng.range(6, ts - 8), 2, 2); }
+      if (rng.chance(0.38)) { ctx.fillStyle = 'rgba(166, 248, 255, 0.34)'; ctx.fillRect(px + rng.range(6, ts - 8), py + rng.range(6, ts - 8), 2, 2); }
 
+      // Ambient occlusion drop shadows cast by adjacent basalt walls (adds rich recessed 2.5D depth)
+      const nW = y > 0 && tiles[idx - w] === W, sW = y < h - 1 && tiles[idx + w] === W;
+      const wW = x > 0 && tiles[idx - 1] === W, eW = x < w - 1 && tiles[idx + 1] === W;
+      if (nW) {
+        const g = ctx.createLinearGradient(px, py, px, py + 11);
+        g.addColorStop(0, 'rgba(6, 12, 20, 0.56)'); g.addColorStop(1, 'rgba(6, 12, 20, 0)');
+        ctx.fillStyle = g; ctx.fillRect(px, py, ts, 11);
+      }
+      if (wW) {
+        const g = ctx.createLinearGradient(px, py, px + 8, py);
+        g.addColorStop(0, 'rgba(6, 12, 20, 0.38)'); g.addColorStop(1, 'rgba(6, 12, 20, 0)');
+        ctx.fillStyle = g; ctx.fillRect(px, py, 8, ts);
+      }
+
+      // Dead-end visual foreshadowing: rubble pebbles & crystalline cobwebs thicken near cul-de-sac tips
       const dead = deadEndDepth[idx] || 0;
       if (dead > 0 && dead <= 3) {
-        const k = dead === 1 ? 1.0 : (dead === 2 ? 0.62 : 0.34);
-        for (let p = 0; p < (dead === 1 ? 6 : 3); p++) {
-          ctx.fillStyle = `rgba(22, 32, 44, ${(0.58 * k).toFixed(2)})`;
-          ctx.beginPath(); ctx.ellipse(px + rng.range(6, ts - 8), py + rng.range(6, ts - 8), rng.range(2, 4.2), rng.range(1.5, 3), rng.range(0, 3), 0, 6.283); ctx.fill();
+        const k = dead === 1 ? 1.0 : (dead === 2 ? 0.65 : 0.36);
+        for (let p = 0; p < (dead === 1 ? 7 : 3); p++) {
+          ctx.fillStyle = `rgba(20, 30, 42, ${(0.62 * k).toFixed(2)})`;
+          ctx.beginPath(); ctx.ellipse(px + rng.range(6, ts - 8), py + rng.range(6, ts - 8), rng.range(2, 4.4), rng.range(1.6, 3.2), rng.range(0, 3), 0, 6.283); ctx.fill();
         }
-        ctx.strokeStyle = `rgba(196, 236, 248, ${(0.38 * k).toFixed(2)})`; ctx.lineWidth = 1;
-        const sp = Math.round(ts * 0.34);
+        ctx.strokeStyle = `rgba(204, 240, 250, ${(0.46 * k).toFixed(2)})`; ctx.lineWidth = 1.1;
+        const sp = Math.round(ts * 0.36);
         const web = (cx, cy, sx, sy) => {
           ctx.beginPath();
           ctx.moveTo(cx, cy); ctx.lineTo(cx + sx * sp, cy); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + sy * sp);
@@ -41,7 +67,6 @@ function buildFloorCache(maze) {
           ctx.moveTo(cx + sx * sp * 0.5, cy); ctx.quadraticCurveTo(cx + sx * sp * 0.25, cy + sy * sp * 0.25, cx, cy + sy * sp * 0.5);
           ctx.stroke();
         };
-        const nW = y > 0 && tiles[idx - w] === W, sW = y < h - 1 && tiles[idx + w] === W, wW = x > 0 && tiles[idx - 1] === W, eW = x < w - 1 && tiles[idx + 1] === W;
         if (nW && wW) web(px + 1, py + 1, 1, 1); if (nW && eW) web(px + ts - 1, py + 1, -1, 1);
         if (sW && wW) web(px + 1, py + ts - 1, 1, -1); if (sW && eW) web(px + ts - 1, py + ts - 1, -1, -1);
       }
@@ -54,7 +79,7 @@ function buildWallCache(maze) {
   const { width: w, height: h, tileSize: ts, tiles, seed } = maze;
   const { TILE, PALETTE } = window.SW.CONFIG, rng = window.SW.RNG.createSeededRandom(seed ^ 0x773311);
   const canvas = makeOffscreenCanvas(w * ts, h * ts), ctx = canvas.getContext('2d');
-  const prism = (cx, cy) => { ctx.fillStyle = PALETTE.crystalBright; ctx.beginPath(); ctx.moveTo(cx, cy - 4); ctx.lineTo(cx + 3.2, cy); ctx.lineTo(cx, cy + 4); ctx.lineTo(cx - 3.2, cy); ctx.closePath(); ctx.fill(); };
+  const prism = (cx, cy) => { ctx.fillStyle = PALETTE.crystalBright; ctx.beginPath(); ctx.moveTo(cx, cy - 4.4); ctx.lineTo(cx + 3.4, cy); ctx.lineTo(cx, cy + 4.4); ctx.lineTo(cx - 3.4, cy); ctx.closePath(); ctx.fill(); };
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -63,24 +88,34 @@ function buildWallCache(maze) {
       const sO = y < h - 1 && tiles[idx + w] !== TILE.WALL, nO = y > 0 && tiles[idx - w] !== TILE.WALL;
       const wO = x > 0 && tiles[idx - 1] !== TILE.WALL, eO = x < w - 1 && tiles[idx + 1] !== TILE.WALL;
 
-      ctx.fillStyle = `rgb(${19 + v},${41 + v},${62 + v})`; ctx.fillRect(px, py, ts, ts);
-      ctx.fillStyle = 'rgba(130, 215, 240, 0.04)'; ctx.fillRect(px + 3, py + 3, ts - 6, ts - (sO ? 13 : 6));
-      for (let d = 0; d < 3; d++) {
-        ctx.fillStyle = rng.chance(0.5) ? 'rgba(8, 16, 26, 0.28)' : 'rgba(78, 148, 180, 0.12)';
-        ctx.fillRect(px + rng.range(4, ts - 10), py + rng.range(4, ts - 12), rng.range(4, 9), rng.range(3, 6));
+      ctx.fillStyle = `rgb(${18 + v},${43 + v},${66 + v})`; ctx.fillRect(px, py, ts, ts);
+      // Hand-sculpted basalt top bevel and diagonal crystal cleavage facets
+      const topH = sO ? ts - Math.max(10, Math.round(ts * 0.25)) : ts;
+      ctx.fillStyle = 'rgba(130, 224, 248, 0.06)'; ctx.fillRect(px + 3, py + 3, ts - 6, Math.max(4, topH - 6));
+      if (rng.chance(0.45)) {
+        ctx.strokeStyle = 'rgba(116, 232, 247, 0.14)'; ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px + rng.range(5, ts * 0.45), py + rng.range(4, topH * 0.5));
+        ctx.lineTo(px + rng.range(ts * 0.5, ts - 5), py + rng.range(topH * 0.45, topH - 4));
+        ctx.stroke();
       }
+      for (let d = 0; d < 3; d++) {
+        ctx.fillStyle = rng.chance(0.5) ? 'rgba(7, 15, 25, 0.30)' : 'rgba(84, 162, 196, 0.14)';
+        ctx.fillRect(px + rng.range(4, ts - 10), py + rng.range(4, Math.max(6, topH - 8)), rng.range(4, 10), rng.range(3, 6));
+      }
+
       if (sO) {
         const fh = Math.max(10, Math.round(ts * 0.25)), fy = py + ts - fh;
-        ctx.fillStyle = '#0b1826'; ctx.fillRect(px, fy, ts, fh);
-        ctx.fillStyle = PALETTE.crystalRim; ctx.fillRect(px, fy, ts, 3);
-        ctx.fillStyle = 'rgba(126, 242, 255, 0.26)'; ctx.fillRect(px, fy + 3, ts, 3);
-        ctx.fillStyle = 'rgba(126, 242, 255, 0.16)'; ctx.fillRect(px + Math.round(ts * 0.28), fy + 2, 1.5, fh - 3); ctx.fillRect(px + Math.round(ts * 0.72), fy + 2, 1.5, fh - 3);
-        if (rng.chance(0.48)) prism(px + rng.range(8, ts - 8), fy);
+        ctx.fillStyle = '#091522'; ctx.fillRect(px, fy, ts, fh);
+        ctx.fillStyle = PALETTE.crystalRim; ctx.fillRect(px, fy, ts, 3.2);
+        ctx.fillStyle = 'rgba(126, 242, 255, 0.3)'; ctx.fillRect(px, fy + 3.2, ts, 3);
+        ctx.fillStyle = 'rgba(126, 242, 255, 0.18)'; ctx.fillRect(px + Math.round(ts * 0.28), fy + 2, 1.5, fh - 3); ctx.fillRect(px + Math.round(ts * 0.72), fy + 2, 1.5, fh - 3);
+        if (rng.chance(0.55)) prism(px + rng.range(8, ts - 8), fy);
       }
       ctx.fillStyle = PALETTE.crystalRim;
-      if (nO) { ctx.fillRect(px, py, ts, 3); if (rng.chance(0.35)) prism(px + rng.range(8, ts - 8), py + 2); }
-      if (wO) { ctx.fillRect(px, py, 3, ts); if (rng.chance(0.35)) prism(px + 2, py + rng.range(8, ts - 10)); }
-      if (eO) { ctx.fillRect(px + ts - 3, py, 3, ts); if (rng.chance(0.35)) prism(px + ts - 2, py + rng.range(8, ts - 10)); }
+      if (nO) { ctx.fillRect(px, py, ts, 3); if (rng.chance(0.38)) prism(px + rng.range(8, ts - 8), py + 2); }
+      if (wO) { ctx.fillRect(px, py, 3, ts); if (rng.chance(0.38)) prism(px + 2, py + rng.range(8, ts - 10)); }
+      if (eO) { ctx.fillRect(px + ts - 3, py, 3, ts); if (rng.chance(0.38)) prism(px + ts - 2, py + rng.range(8, ts - 10)); }
     }
   }
   return canvas;
@@ -98,7 +133,7 @@ function buildParchmentSurface(w, h, seed) {
   const { PALETTE } = window.SW.CONFIG, rng = window.SW.RNG.createSeededRandom(seed);
   const canvas = makeOffscreenCanvas(w, h), ctx = canvas.getContext('2d');
   const g = ctx.createRadialGradient(w * 0.5, h * 0.46, w * 0.12, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
-  g.addColorStop(0, '#f1e7d0'); g.addColorStop(0.7, PALETTE.parchmentBase); g.addColorStop(1, PALETTE.parchmentEdge);
+  g.addColorStop(0, '#f3ead4'); g.addColorStop(0.7, PALETTE.parchmentBase); g.addColorStop(1, PALETTE.parchmentEdge);
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
 
   ctx.strokeStyle = 'rgba(110, 92, 69, 0.11)'; ctx.lineWidth = 1;
@@ -110,7 +145,7 @@ function buildParchmentSurface(w, h, seed) {
   }
 
   ctx.save(); ctx.translate(w - 54, h - 156);
-  ctx.strokeStyle = 'rgba(94, 73, 47, 0.18)'; ctx.fillStyle = 'rgba(94, 73, 47, 0.12)'; ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(94, 73, 47, 0.2)'; ctx.fillStyle = 'rgba(94, 73, 47, 0.13)'; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.arc(0, 0, 24, 0, 6.283); ctx.stroke();
   for (let i = 0; i < 4; i++) { ctx.rotate(1.5708); ctx.beginPath(); ctx.moveTo(0, -28); ctx.lineTo(5, -6); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill(); }
   ctx.restore();
