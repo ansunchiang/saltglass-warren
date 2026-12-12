@@ -116,7 +116,15 @@ function drawDynamicWallsAndItems(ctx, st, ts) {
     ctx.moveTo(px + ts * 0.44, py + ts * 0.42); ctx.lineTo(px + ts * 0.34, py + ts - 10); ctx.lineTo(px + ts - 8, py + ts - 13);
     ctx.strokeStyle = `rgba(255,136,36,${(0.55 * pulse).toFixed(2)})`; ctx.lineWidth = 6.2; ctx.stroke();
     ctx.strokeStyle = adj && p.pickaxeCharges > 0 ? '#fff2b0' : '#ffcf7a'; ctx.lineWidth = adj ? 2.8 : 2.1; ctx.stroke(); ctx.restore();
-    if (adj && p.pickaxeCharges > 0) { ctx.strokeStyle = `rgba(255,228,122,${(0.72 + Math.sin(t * 8) * 0.28).toFixed(2)})`; ctx.lineWidth = 2.6; ctx.strokeRect(px + 2, py + 2, ts - 4, ts - 4); }
+    if (adj && p.pickaxeCharges > 0) {
+      ctx.strokeStyle = `rgba(255,228,122,${(0.76 + Math.sin(t * 8) * 0.24).toFixed(2)})`; ctx.lineWidth = 2.6; ctx.strokeRect(px + 2, py + 2, ts - 4, ts - 4);
+      // Hovering golden pickaxe strike badge signals interactive seam-cutting
+      const bx = px + ts - 11, by = py + 11;
+      ctx.fillStyle = 'rgba(14,22,34,0.92)'; ctx.strokeStyle = '#ffda6b'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(bx, by, 9, 0, 6.283); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#c89a5b'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(bx - 4, by + 4); ctx.lineTo(bx + 3, by - 3); ctx.stroke();
+      ctx.strokeStyle = '#ffe384'; ctx.lineWidth = 2.1; ctx.beginPath(); ctx.moveTo(bx - 2, by - 5); ctx.quadraticCurveTo(bx + 3, by - 4, bx + 5, by + 1); ctx.stroke();
+    }
   });
 
   m.gates.forEach((g) => {
@@ -178,7 +186,12 @@ function drawRisingBrineOverlay(ctx, st, ts) {
   ctx.fillStyle = g; ctx.fill();
 
   const crest = (off, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); for (let s = 0; s <= segs; s++) { const wx = (s / segs) * ww; if (s === 0) ctx.moveTo(wx, wy(wx) + off); else ctx.lineTo(wx, wy(wx) + off); } ctx.stroke(); };
-  crest(2, 'rgba(130,244,255,0.44)', 8); crest(0, 'rgba(226,254,255,0.96)', 3.2);
+  crest(2, 'rgba(130,244,255,0.48)', 8.5); crest(0, 'rgba(234,255,255,0.98)', 3.4);
+  ctx.fillStyle = 'rgba(235,255,255,0.88)';
+  for (let wx = 14; wx < ww - 14; wx += 36) {
+    const sy = wy(wx) + 5 + Math.sin(wx * 0.2 + br.wavePhase) * 2.5;
+    ctx.beginPath(); ctx.arc(wx, sy, 2.2, 0, 6.283); ctx.fill();
+  }
 
   ctx.strokeStyle = 'rgba(196,252,255,0.22)'; ctx.lineWidth = 1.8;
   for (let row = topY + 26, r = 0; row < wh - 12; row += 34, r++) {

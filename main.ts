@@ -15,7 +15,28 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-/** Inspect game/index.html references and game/ files before copying; warns only, never throws. */
+/** Parse PNG or JPEG dimensions from raw image bytes for deterministic screenshot gate preflight. */
+function readImageDimensions(buf: Buffer): { width: number; height: number; format: string } | null {
+  if (buf.length >= 24 && buf.readUInt32BE(0) === 0x89504e47) {
+    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20), format: 'png' };
+  }
+  if (buf.length >= 12 && buf[0] === 0xff && buf[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) { i++; continue; }
+      const mk = buf[i + 1]!;
+      if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) {
+        return { width: buf.readUInt16BE(i + 7), height: buf.readUInt16BE(i + 5), format: 'jpeg' };
+      }
+      const segLen = buf.readUInt16BE(i + 2);
+      if (segLen < 2) break;
+      i += 2 + segLen;
+    }
+  }
+  return null;
+}
+
+/** Inspect game/index.html references, hosting-policy hygiene, and screenshots before copying; warns only, never throws. */
 function preflight(repoRoot: string): void {
   const gameDir = join(repoRoot, 'game');
   const indexPath = join(gameDir, 'index.html');
@@ -89,10 +110,22 @@ function preflight(repoRoot: string): void {
   if (existsSync(shotsDir)) {
     const names = readdirSync(shotsDir).filter((n) => !n.startsWith('.')).sort();
     for (const name of names) {
-      const st = lstatSync(join(shotsDir, name));
+      const fullShot = join(shotsDir, name);
+      const st = lstatSync(fullShot);
       if (st.isFile()) {
         const kb = (st.size / 1024).toFixed(1);
-        shotSummaries.push(`${name}=${kb}KiB`);
+        const dim = readImageDimensions(readFileSync(fullShot));
+        if (!dim) {
+          issues.push(`unrecognized image format in screenshots/: ${name}`);
+          shotSummaries.push(`${name}=${kb}KiB`);
+        } else {
+          shotSummaries.push(`${name}=${dim.width}x${dim.height}/${kb}KiB`);
+          const longSide = Math.max(dim.width, dim.height);
+          const shortSide = Math.min(dim.width, dim.height);
+          if (longSide > 1280 || shortSide < 480) {
+            issues.push(`screenshot dimensions out of bounds: ${name} (${dim.width}x${dim.height})`);
+          }
+        }
         if (st.size > 262144) issues.push(`screenshot over 256 KiB cap: ${name} (${st.size} bytes)`);
       }
     }

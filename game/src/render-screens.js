@@ -109,21 +109,22 @@ function renderDepthClearCard(ctx, state) {
   txt(ctx, sum.name + (sum.isNewBest ? '  ·  ★ NEW PERSONAL BEST' : ''), x + w * 0.5, y + 86, w - 60, `700 20px ${G.fontSans}`, sum.isNewBest ? '#7cf6ff' : '#a8c2d4', 'center', state);
   for (let s = 0; s < 3; s++) drawStarIcon(ctx, x + w * 0.5 + (s - 1) * 78, y + 144, 27, s < sum.stars);
 
+  const beatT = sum.timeSec <= sum.parTimeSec, beatS = sum.steps <= sum.parSteps;
   const cells = [
-    ['DEPTH TIME', window.SW.STATS.formatRunClock(sum.timeSec), `Par ${window.SW.STATS.formatShortSeconds(sum.parTimeSec)}`],
-    ['STEPS TAKEN', String(sum.steps), `Par ${sum.parSteps}`],
-    ['WRONG TURNS', String(sum.wrongTurns), sum.wrongTurns === 0 ? 'Flawless route!' : 'Dead-end detours'],
-    ['MAP INKED', `${sum.exploredPercent}%`, 'Corridors charted'],
-    ['OIL REMAINING', `${sum.oilLeft}%`, `${sum.oilUsed}% burned`],
-    ['TOTAL CLOCK', window.SW.STATS.formatRunClock(state.stats.runTimeSec), `Run steps: ${state.stats.totalSteps}`],
+    ['DEPTH TIME', window.SW.STATS.formatRunClock(sum.timeSec), `Par ${window.SW.STATS.formatShortSeconds(sum.parTimeSec)}${beatT ? ' ✓' : ''}`, beatT],
+    ['STEPS TAKEN', String(sum.steps), `Par ${sum.parSteps}${beatS ? ' ✓' : ''}`, beatS],
+    ['WRONG TURNS', String(sum.wrongTurns), sum.wrongTurns === 0 ? 'Flawless route!' : 'Dead-end detours', sum.wrongTurns === 0],
+    ['MAP INKED', `${sum.exploredPercent}%`, 'Corridors charted', false],
+    ['OIL REMAINING', `${sum.oilLeft}%`, `${sum.oilUsed}% burned`, false],
+    ['TOTAL CLOCK', window.SW.STATS.formatRunClock(state.stats.runTimeSec), `Run steps: ${state.stats.totalSteps}`, false],
   ];
   const colW = 200, rowH = 82, gap = 16, gx0 = x + Math.floor((w - (colW * 3 + gap * 2)) * 0.5), gy0 = y + 194;
   cells.forEach((c, i) => {
     const gx = gx0 + (i % 3) * (colW + gap), gy = gy0 + Math.floor(i / 3) * (rowH + 14);
     ctx.fillStyle = 'rgba(21,37,56,0.92)'; ctx.fillRect(gx, gy, colW, rowH); ctx.strokeStyle = 'rgba(148,122,78,0.5)'; ctx.lineWidth = 1.4; ctx.strokeRect(gx, gy, colW, rowH);
-    txt(ctx, c[0], gx + colW * 0.5, gy + 18, colW - 14, `700 18px ${G.fontSans}`, '#9db8ca', 'center', state);
+    txt(ctx, c[0], gx + colW * 0.5, gy + 18, colW - 14, `700 18px ${G.fontSans}`, '#a4c0d2', 'center', state);
     txt(ctx, c[1], gx + colW * 0.5, gy + 45, colW - 14, `800 26px ${G.fontMono}`, '#fff5d8', 'center', state);
-    txt(ctx, c[2], gx + colW * 0.5, gy + 69, colW - 14, `500 18px ${G.fontSans}`, '#82a6bd', 'center', state);
+    txt(ctx, c[2], gx + colW * 0.5, gy + 69, colW - 14, `600 18px ${G.fontSans}`, c[3] ? '#96f2c8' : '#96bad0', 'center', state);
   });
   drawActionButton(ctx, state, 'next_depth', x + 44, y + 398, 420, 58, `DESCEND TO DEPTH ${state.depth + 1}  [Enter]`, true);
   drawActionButton(ctx, state, 'restart_depth', x + 482, y + 398, 164, 58, 'Replay [R]', false);

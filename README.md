@@ -10,8 +10,8 @@ Saltglass Warren is an original top-down subterranean maze game where you guide 
 
 ### Concept & Visual Direction
 - **World**: Abandoned crystalline salt-glass tunnels cut into deep slate-teal basalt, lit by Ila's warm amber lantern and pierced at each exit by a towering golden Sunstone Shaft.
-- **Readability First**: Logical 1280x720 16:9 canvas with the main maze view on the left (~70%), a live hand-inked parchment map panel on the right (~30%), and a bold top HUD bar (Depth, Timer `MM:SS.cc`, Steps, Wrong Turns, Lantern Oil, and Tools) using large high-contrast typography (>= 18 px everywhere, >= 28 px for primary readouts).
-- **Zero External Assets**: Every basalt brick, salt-crystal rim, parchment grain, lantern glow, brine wave, and WebAudio sound effect is synthesized deterministically in code with seeded PRNGs.
+- **Readability First**: Logical 1280x720 16:9 canvas with the main 2.5D crystal cavern view on the left (~70%), a live hand-inked parchment map panel with antique cartographic neatline and hatched uncharted fog-of-war on the right (~30%), and a bold top HUD bar (Depth, Timer `MM:SS.cc`, Steps, Wrong Turns, Lantern Oil, and custom vector tool icons) using large high-contrast typography (>= 18 px everywhere, >= 28 px for primary readouts).
+- **Zero External Assets**: Every chiseled basalt masonry block, faceted salt-crystal cluster, parchment grain, radial lantern glow, undulating brine current, and WebAudio sound effect (including ambient cave drone, water drips, open vs. dead-end footsteps, and dynamic rising brine rumble) is synthesized deterministically in code with seeded PRNGs.
 
 ### The Seven Depths
 1. **Depth 1 — Daylight Stair** (15x9): Plain crystalline maze introducing smooth movement, dead-end foreshadowing, lantern oil, the fog-of-war map, and par timing.

@@ -1,13 +1,26 @@
 /* Hand-inked parchment cartographer's fog-of-war map panel, explorer's field ledger, and full-screen M overlay */
 window.SW = window.SW || {};
 
-function drawUnchartedFogLayer(ctx, ox, oy, mw, mh) {
+function drawUnchartedFogLayer(ctx, ox, oy, mw, mh, cell) {
   ctx.save(); ctx.beginPath(); ctx.rect(ox, oy, mw, mh); ctx.clip();
   ctx.fillStyle = 'rgba(132,106,72,0.34)'; ctx.fillRect(ox, oy, mw, mh);
   ctx.strokeStyle = 'rgba(84,62,38,0.19)'; ctx.lineWidth = 1; ctx.beginPath();
   for (let d = -mh; d < mw + mh; d += 9) { ctx.moveTo(ox + d, oy); ctx.lineTo(ox + d - mh, oy + mh); }
   ctx.stroke(); ctx.restore();
-  ctx.strokeStyle = 'rgba(78,58,36,0.62)'; ctx.lineWidth = 1.6; ctx.strokeRect(ox - 1, oy - 1, mw + 2, mh + 2);
+  // Classic cartographic neatline border with alternating sepia/ivory degree ticks
+  const nt = 4, step = Math.max(10, cell * 2);
+  ctx.strokeStyle = '#3f2e1d'; ctx.lineWidth = 1.4; ctx.strokeRect(ox - nt, oy - nt, mw + nt * 2, mh + nt * 2);
+  ctx.strokeRect(ox, oy, mw, mh);
+  for (let x = 0, i = 0; x < mw; x += step, i++) {
+    const seg = Math.min(step, mw - x);
+    ctx.fillStyle = i % 2 ? '#efe4c8' : '#3f2e1d';
+    ctx.fillRect(ox + x, oy - nt, seg, nt); ctx.fillRect(ox + x, oy + mh, seg, nt);
+  }
+  for (let y = 0, i = 0; y < mh; y += step, i++) {
+    const seg = Math.min(step, mh - y);
+    ctx.fillStyle = i % 2 ? '#efe4c8' : '#3f2e1d';
+    ctx.fillRect(ox - nt, oy + y, nt, seg); ctx.fillRect(ox + mw, oy + y, nt, seg);
+  }
 }
 
 function drawMiniSunburst(ctx, cx, cy, sr) {
@@ -69,7 +82,7 @@ function drawCartographerMap(ctx, st, bx, by, bw, bh, isFull) {
   const notesH = isFull ? 0 : 84, footH = isFull ? 60 : 104, padX = isFull ? 32 : 16;
   const aw = bw - padX * 2, ah = bh - 60 - footH - notesH, cell = Math.max(4, Math.floor(Math.min(aw / m.width, ah / m.height)));
   const mw = cell * m.width, mh = cell * m.height, ox = Math.floor(bx + padX + (aw - mw) * 0.5), oy = Math.floor(by + 58 + (ah - mh) * 0.5);
-  drawUnchartedFogLayer(ctx, ox, oy, mw, mh);
+  drawUnchartedFogLayer(ctx, ox, oy, mw, mh, cell);
 
   for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) {
     const idx = y * m.width + x; if (!fog.explored[idx]) continue;
@@ -83,6 +96,12 @@ function drawCartographerMap(ctx, st, bx, by, bw, bh, isFull) {
       ctx.fillStyle = window.SW.BRINE.isCellFlooded(st, y) ? '#a6dce6' : '#fbf4e1'; ctx.fillRect(rx, ry, cell, cell);
       if (y > 0 && m.tiles[idx - m.width] === TILE.WALL) { ctx.fillStyle = 'rgba(45,33,22,0.14)'; ctx.fillRect(rx, ry, cell, Math.max(2, Math.round(cell * 0.18))); }
       ctx.strokeStyle = 'rgba(110,88,60,0.16)'; ctx.lineWidth = 0.6; ctx.strokeRect(rx, ry, cell, cell);
+      // Hand-inked frontier line where explored corridor borders uncharted fog
+      ctx.strokeStyle = 'rgba(72,50,28,0.52)'; ctx.lineWidth = 1.4;
+      if (y > 0 && !fog.explored[idx - m.width]) { ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + cell, ry); ctx.stroke(); }
+      if (y < m.height - 1 && !fog.explored[idx + m.width]) { ctx.beginPath(); ctx.moveTo(rx, ry + cell); ctx.lineTo(rx + cell, ry + cell); ctx.stroke(); }
+      if (x > 0 && !fog.explored[idx - 1]) { ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx, ry + cell); ctx.stroke(); }
+      if (x < m.width - 1 && !fog.explored[idx + 1]) { ctx.beginPath(); ctx.moveTo(rx + cell, ry); ctx.lineTo(rx + cell, ry + cell); ctx.stroke(); }
     }
     if (tl === TILE.GATE) {
       const mc = KC[m.gateColorMap[idx]] || KC[0]; ctx.fillStyle = mc.ink; ctx.fillRect(rx + 1, ry + 1, cell - 2, cell - 2);

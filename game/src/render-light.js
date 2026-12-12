@@ -30,8 +30,8 @@ function drawFogAndLanternPass(ctx, state, view) {
       } else if (fog.explored[idx]) {
         ctx.fillStyle = 'rgba(7,16,30,0.40)'; ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
       } else {
-        ctx.fillStyle = 'rgba(5,11,20,0.79)'; ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
-        if (tiles[idx] === TILE.WALL) { ctx.strokeStyle = 'rgba(68,132,174,0.34)'; ctx.lineWidth = 1; ctx.strokeRect(px + 1, py + 1, ts - 2, ts - 2); }
+        ctx.fillStyle = 'rgba(4,10,19,0.81)'; ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
+        if (tiles[idx] === TILE.WALL) { ctx.strokeStyle = 'rgba(74,148,192,0.38)'; ctx.lineWidth = 1; ctx.strokeRect(px + 1, py + 1, ts - 2, ts - 2); }
       }
     }
   }
@@ -41,8 +41,21 @@ function drawFogAndLanternPass(ctx, state, view) {
   const lx = (player.renderX + 0.5 + (player.facingX || 0) * 0.24) * ts, ly = (player.renderY + 0.5 + (player.facingY || 0) * 0.24) * ts;
 
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = 0.62 + oilR * 0.38;
+  ctx.globalAlpha = 0.64 + oilR * 0.36;
   ctx.drawImage(getLanternGlowSprite(), lx - glowR, ly - glowR, glowR * 2, glowR * 2);
+
+  // Subtle animated salt-crystal diamond glints sparkling on walls lit by Ila's lantern
+  for (let y = Math.max(0, Math.floor(player.renderY) - 4); y <= Math.min(maze.height - 1, Math.floor(player.renderY) + 4); y++) {
+    for (let x = Math.max(0, Math.floor(player.renderX) - 4); x <= Math.min(w - 1, Math.floor(player.renderX) + 4); x++) {
+      const idx = y * w + x;
+      if (tiles[idx] !== TILE.WALL || !fog.visible[idx] || ((x * 7 + y * 13) % 5 !== 0)) continue;
+      const tw = Math.max(0, Math.sin(t * 3.6 + x * 1.9 + y * 2.7));
+      if (tw < 0.35) continue;
+      const sx = (x + 0.5) * ts, sy = (y + 0.72) * ts, r = 4.6 * tw;
+      ctx.globalAlpha = tw * 0.85; ctx.strokeStyle = '#d6ffff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(sx - r, sy); ctx.lineTo(sx + r, sy); ctx.moveTo(sx, sy - r); ctx.lineTo(sx, sy + r); ctx.stroke();
+    }
+  }
 
   maze.keys.forEach((k) => {
     if (k.collected || !fog.explored[k.idx]) return;
